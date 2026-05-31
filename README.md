@@ -1,166 +1,135 @@
 # ngx_http_proxy_auth_basic_module
 
-# Name
-`ngx_http_proxy_auth_basic_module` is an Nginx module that automatically generates [Akamai NetStorage](https://www.akamai.com/resources/product-brief/netstorage) authentication headers for proxy requests to Akamai NetStorage. It implements the [Akamai NetStorage Usage Api](https://techdocs.akamai.com/netstorage-usage/reference/format-an-api-call) for secure proxy access.
+## Name
 
-# Table of Content
+`ngx_http_proxy_auth_basic_module` generates HTTP Basic authentication for
+proxied requests.
 
-- [ngx\_http\_proxy\_auth\_netstorage\_module](#ngx_http_proxy_auth_basic_module)
-- [Name](#name)
-- [Table of Content](#table-of-content)
-- [Status](#status)
-- [Synopsis](#synopsis)
-- [Installation](#installation)
-- [Directives](#directives)
-    - [`proxy_auth_basic`](#proxy_auth_basic)
-    - [`proxy_auth_basic_account`](#proxy_auth_basic_account)
-    - [`proxy_auth_basic_key`](#proxy_auth_basic_key)
-    - [`proxy_auth_basic_uri`](#proxy_auth_basic_uri)
-    - [`proxy_auth_basic_bypass`](#proxy_auth_basic_bypass)
-- [Variables](#variables)
-    - [`$proxy_auth_basic_action`](#proxy_auth_basic_action)
-    - [`$proxy_auth_basic_data`](#proxy_auth_basic_data)
-    - [`$proxy_auth_basic_sign`](#proxy_auth_basic_sign)
-- [Known Limitations](#known-limitations)
-- [Author](#author)
-- [License](#license)
+When nginx is built with `NGX_HTTP_PROXY_FILTER`, the module writes the
+upstream `Authorization` header directly. Otherwise, it exposes
+`$proxy_auth_basic_credentials` for use with `proxy_set_header`.
 
-# Status
-This Nginx module is currently considered experimental. Issues and PRs are welcome if you encounter any problems.
+## Status
 
-# Synopsis
+This nginx module is experimental.
+
+## Synopsis
+
 ```nginx
 http {
-    # Main configuration example
-    upstream akamai_netstorage {
-        server baseball-nsu.akamaihd.net;
-    }
-
     server {
         listen 80;
 
-        # Enable module and configure Akamai credentials
-        proxy_auth_basic on;
-        # Optional: Bypass authentication via condition
-        proxy_auth_basic_bypass $http_x_akamai_acs_action $arg_nosign $http_nosign;
-
-        proxy_auth_basic_account "UploadAccountMedia";
-        proxy_auth_basic_key "AbCd3fgoURanooXsbZ6deuZwIBRui4HvO57gf6Hr1CZGu";
-
-        set $upstream_uri /123456$request_uri;
-        proxy_auth_basic_uri $upstream_uri;  # Signature URI
-
         location / {
-            # Optional: Bypass authentication via condition
-            proxy_auth_basic_bypass $arg_nosign;
+            proxy_auth_basic on;
+            proxy_auth_basic_username $arg_user;
+            proxy_auth_basic_password $arg_password;
 
-            # Without NGX_HTTP_PROXY_FILTER, set the generated headers explicitly.
-            # With NGX_HTTP_PROXY_FILTER, these three headers are set directly.
-            proxy_set_header X-Akamai-ACS-Action $proxy_auth_basic_action;
-            proxy_set_header X-Akamai-ACS-Auth-Data $proxy_auth_basic_data;
-            proxy_set_header X-Akamai-ACS-Auth-Sign $proxy_auth_basic_sign;
+            # Optional: skip generation when any predicate is non-empty
+            # and not equal to "0".
+            proxy_auth_basic_bypass $http_authorization;
 
-            proxy_set_header Host baseball-nsu.akamaihd.net;
-            proxy_pass https://akamai_netstorage$upstream_uri;
+            # Use this line only when built without NGX_HTTP_PROXY_FILTER.
+            proxy_set_header Authorization $proxy_auth_basic_credentials;
+
+            proxy_pass http://backend;
         }
     }
 }
 ```
 
-# Installation
-To use this module, configure your Nginx branch with `--add-module=/path/to/ngx_http_proxy_auth_basic_module`.
+## Installation
 
-# Directives
+Configure nginx with this module:
+
+```sh
+./configure --add-module=/path/to/ngx_http_proxy_auth_basic_module
+```
+
+To let the module write upstream proxy headers directly, also build with
+`ngx_http_proxy_filter_module` before this module. In that build mode,
+`$proxy_auth_basic_credentials` is not registered and no `proxy_set_header`
+line is needed.
+
+## Directives
 
 ### `proxy_auth_basic`
 
-**Syntax:** `proxy_auth_basic on|off;`
+**Syntax:** `proxy_auth_basic on | off;`
 
 **Default:** `off`
 
 **Context:** `http`, `server`, `location`
 
-Enables or disables Akamai NetStorage authentication. When built with `NGX_HTTP_PROXY_FILTER`, the module writes these proxy request headers directly.
-Otherwise, it generates values for variables that can be used with `proxy_set_header`:
-
-- `X-Akamai-ACS-Action: version=1&action=download` -> $proxy_auth_basic_action
-- `X-Akamai-ACS-Auth-Data: <generated_auth_data>` -> $proxy_auth_basic_data
-- `X-Akamai-ACS-Auth-Sign: <generated_signature>` -> $proxy_auth_basic_sign
-
-When `NGX_HTTP_PROXY_FILTER` is enabled, existing matching proxy request headers are overwritten.
-
-### `proxy_auth_basic_account`
-
-**Syntax:** `proxy_auth_basic_account <upload_account_id>;`
-
-**Default:** `-`
-
-**Context:** `http`, `server`, `location`
-
-Sets the Akamai NetStorage upload account ID used in authentication data.
-
-### `proxy_auth_basic_key`
-
-**Syntax:** `proxy_auth_basic_key <secret_key>;`
-
-**Default:** `-`
-
-**Context:** `http`, `server`, `location`
-
-Sets the HTTP API key from Akamai NetStorage.
-
-### `proxy_auth_basic_uri`
-
-**Syntax:** `proxy_auth_basic_uri <uri>;`
-
-**Default:** `-`
-
-**Context:** `http`, `server`, `location`
-
-Specifies the uri for signing. It must be explicitly specified and must be exactly the same as the actual upstream request uri. The value can contain variables.
+Enables or disables Basic authentication generation.
 
 ### `proxy_auth_basic_bypass`
 
-**Syntax:** `proxy_auth_basic_bypass string ...;`
+**Syntax:** `proxy_auth_basic_bypass predicate ...;`
 
 **Default:** `-`
 
 **Context:** `http`, `server`, `location`
 
-Defines conditions under which the requests will skip authentication generation. If at least one value of the string parameters is not empty and is not equal to “0” then authentication request headers generation will be skipped.
-Example:
-```nginx
-proxy_auth_basic_bypass $arg_noauth $http_noauth;  # Skip when $arg_noauth or $http_noauth not empty
+Skips authentication generation when at least one predicate value evaluates to
+a non-empty value other than `0`.
+
+### `proxy_auth_basic_username`
+
+**Syntax:** `proxy_auth_basic_username value;`
+
+**Default:** `-`
+
+**Context:** `http`, `server`, `location`
+
+Sets the Basic authentication username. The value is a complex value and can
+contain nginx variables.
+
+### `proxy_auth_basic_password`
+
+**Syntax:** `proxy_auth_basic_password value;`
+
+**Default:** `-`
+
+**Context:** `http`, `server`, `location`
+
+Sets the Basic authentication password. The value is a complex value and can
+contain nginx variables.
+
+## Variables
+
+Variables are registered only when the module is built without
+`NGX_HTTP_PROXY_FILTER`.
+
+### `$proxy_auth_basic_credentials`
+
+Returns the full `Authorization` header value:
+
+```text
+Basic <base64(username:password)>
 ```
 
-# Variables
+Use it with:
 
-These variables are only registered when the module is built without `NGX_HTTP_PROXY_FILTER`.
+```nginx
+proxy_set_header Authorization $proxy_auth_basic_credentials;
+```
 
-### `$proxy_auth_basic_action`
+If no generated value is available, the variable falls back to the incoming
+request `Authorization` header when present.
 
-Returns the generated action value (`version=1&action=download`) when the proxy authentication handler has executed successfully, otherwise returns the original `X-Akamai-ACS-Action` request header value if present.
+## Behavior
 
-Use with: `proxy_set_header X-Akamai-ACS-Action $proxy_auth_basic_action;`
+When `NGX_HTTP_PROXY_FILTER` is enabled, generated credentials overwrite
+existing upstream `Authorization` headers in the proxy request header list.
+Duplicate matching upstream headers are removed.
 
-### `$proxy_auth_basic_data`
+When `proxy_auth_basic_bypass` matches, the module leaves headers unchanged.
 
-Returns the generated authentication data when the proxy authentication handler has executed successfully, otherwise returns the original `X-Akamai-ACS-Auth-Data` request header value if present.
+## Author
 
-Use with: `proxy_set_header X-Akamai-ACS-Auth-Data $proxy_auth_basic_data;`
-
-### `$proxy_auth_basic_sign`
-
-Returns the generated signature when the proxy authentication handler has executed successfully, otherwise returns the original `X-Akamai-ACS-Auth-Sign` request header value if present.
-
-Use with: `proxy_set_header X-Akamai-ACS-Auth-Sign $proxy_auth_basic_sign;`
-
-# Known Limitations
-1. Requires OpenSSL 1.1.1+ (for HMAC-SHA256)
-2. Only supports file downloads, and does not support other apis yet.
-
-# Author
 Hanada <im@hanada.info>
 
-# License
+## License
+
 This module is licensed under the BSD 2-Clause License.
