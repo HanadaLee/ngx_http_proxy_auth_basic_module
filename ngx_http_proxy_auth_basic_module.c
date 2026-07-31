@@ -27,17 +27,16 @@ typedef struct {
 typedef struct {
 #if (NGX_CONDITION)
     ngx_array_t               *enabled;
-    ngx_array_t               *bypass;
     ngx_array_t               *username;
     ngx_array_t               *password;
 #else
     ngx_flag_t                 enabled;
 
-    ngx_array_t               *bypass;
-
     ngx_http_complex_value_t  *username;
     ngx_http_complex_value_t  *password;
 #endif
+
+    ngx_array_t               *bypass;
 } ngx_http_proxy_auth_basic_loc_conf_t;
 
 
@@ -93,17 +92,8 @@ static ngx_command_t  ngx_http_proxy_auth_basic_commands[] = {
       NULL },
 
     { ngx_string("proxy_auth_basic_bypass"),
-      NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
-#if (NGX_CONDITION)
-                        |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
-                        |NGX_HTTP_LOC_WHEN_CONF
-#endif
-                        |NGX_CONF_1MORE,
-#if (NGX_CONDITION)
-      ngx_http_set_conditional_predicate_slot,
-#else
+      NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF|NGX_CONF_1MORE,
       ngx_http_set_predicate_slot,
-#endif
       NGX_HTTP_LOC_CONF_OFFSET,
       offsetof(ngx_http_proxy_auth_basic_loc_conf_t, bypass),
       NULL },
@@ -285,7 +275,6 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
     ngx_str_t                              encoded;
     ngx_http_proxy_auth_basic_loc_conf_t  *conf;
 #if (NGX_CONDITION)
-    ngx_array_t                           *bypass;
     ngx_http_complex_value_t              *username_cv, *password_cv;
 #endif
 
@@ -299,13 +288,7 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
         return NGX_DECLINED;
     }
 
-#if (NGX_CONDITION)
-    bypass = ngx_http_get_conditional_ptr_value(r, conf->bypass);
-
-    switch (ngx_http_test_predicates(r, bypass)) {
-#else
     switch (ngx_http_test_predicates(r, conf->bypass)) {
-#endif
 
     case NGX_ERROR:
         return NGX_ERROR;
@@ -567,10 +550,11 @@ ngx_http_proxy_auth_basic_create_loc_conf(ngx_conf_t *cf)
 
 #if !(NGX_CONDITION)
     conf->enabled = NGX_CONF_UNSET;
-    conf->bypass = NGX_CONF_UNSET_PTR;
     conf->username = NGX_CONF_UNSET_PTR;
     conf->password = NGX_CONF_UNSET_PTR;
 #endif
+
+    conf->bypass = NGX_CONF_UNSET_PTR;
 
     return conf;
 }
@@ -591,13 +575,6 @@ ngx_http_proxy_auth_basic_merge_loc_conf(ngx_conf_t *cf,
         return NGX_CONF_ERROR;
     }
 
-    if (ngx_conf_merge_conditional_ptr_value(cf, &conf->bypass,
-                                             prev->bypass, NULL)
-        != NGX_OK)
-    {
-        return NGX_CONF_ERROR;
-    }
-
     if (ngx_conf_merge_conditional_ptr_value(cf, &conf->username,
                                              prev->username, NULL)
         != NGX_OK)
@@ -613,10 +590,11 @@ ngx_http_proxy_auth_basic_merge_loc_conf(ngx_conf_t *cf,
     }
 #else
     ngx_conf_merge_value(conf->enabled, prev->enabled, 0);
-    ngx_conf_merge_ptr_value(conf->bypass, prev->bypass, NULL);
     ngx_conf_merge_ptr_value(conf->username, prev->username, NULL);
     ngx_conf_merge_ptr_value(conf->password, prev->password, NULL);
 #endif
+
+    ngx_conf_merge_ptr_value(conf->bypass, prev->bypass, NULL);
 
     return NGX_CONF_OK;
 }
