@@ -59,7 +59,7 @@ line is needed.
 
 **Default:** `off`
 
-**Context:** `http`, `server`, `location`
+**Context:** `http`, `server`, `location`, `when`
 
 Enables or disables Basic authentication generation.
 
@@ -69,7 +69,7 @@ Enables or disables Basic authentication generation.
 
 **Default:** `-`
 
-**Context:** `http`, `server`, `location`
+**Context:** `http`, `server`, `location`, `when`
 
 Skips authentication generation when at least one predicate value evaluates to
 a non-empty value other than `0`.
@@ -80,7 +80,7 @@ a non-empty value other than `0`.
 
 **Default:** `-`
 
-**Context:** `http`, `server`, `location`
+**Context:** `http`, `server`, `location`, `when`
 
 Sets the Basic authentication username. The value is a complex value and can
 contain nginx variables.
@@ -91,7 +91,7 @@ contain nginx variables.
 
 **Default:** `-`
 
-**Context:** `http`, `server`, `location`
+**Context:** `http`, `server`, `location`, `when`
 
 Sets the Basic authentication password. The value is a complex value and can
 contain nginx variables.
