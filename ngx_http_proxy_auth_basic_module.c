@@ -274,9 +274,7 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
     ngx_str_t                              username, password, userpass;
     ngx_str_t                              encoded;
     ngx_http_proxy_auth_basic_loc_conf_t  *conf;
-#if (NGX_CONDITION)
     ngx_http_complex_value_t              *username_cv, *password_cv;
-#endif
 
     conf = ngx_http_get_module_loc_conf(r, ngx_http_proxy_auth_basic_module);
 
@@ -303,21 +301,18 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
 #if (NGX_CONDITION)
     username_cv = ngx_http_get_conditional_ptr_value(r, conf->username);
     password_cv = ngx_http_get_conditional_ptr_value(r, conf->password);
+#else
+    username_cv = conf->username;
+    password_cv = conf->password;
+#endif
 
     if (username_cv == NULL || password_cv == NULL) {
-#else
-    if (conf->username == NULL || conf->password == NULL) {
-#endif
         ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                       "proxy_auth_basic: username or password not configured");
         return NGX_DECLINED;
     }
 
-#if (NGX_CONDITION)
     if (ngx_http_complex_value(r, username_cv, &username) != NGX_OK) {
-#else
-    if (ngx_http_complex_value(r, conf->username, &username) != NGX_OK) {
-#endif
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                       "proxy_auth_basic: failed to evaluate username");
         return NGX_ERROR;
@@ -329,11 +324,7 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
         return NGX_ERROR;
     }
 
-#if (NGX_CONDITION)
     if (ngx_http_complex_value(r, password_cv, &password) != NGX_OK) {
-#else
-    if (ngx_http_complex_value(r, conf->password, &password) != NGX_OK) {
-#endif
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                       "proxy_auth_basic: failed to evaluate password");
         return NGX_ERROR;
