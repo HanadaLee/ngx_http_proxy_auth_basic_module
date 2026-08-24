@@ -69,7 +69,7 @@ Enables or disables Basic authentication generation.
 
 **Default:** `-`
 
-**Context:** `http`, `server`, `location`, `when`
+**Context:** `http`, `server`, `location`
 
 Skips authentication generation when at least one predicate value evaluates to
 a non-empty value other than `0`.
