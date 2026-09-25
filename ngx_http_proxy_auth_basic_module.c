@@ -7,8 +7,8 @@
 #include <ngx_config.h>
 #include <ngx_core.h>
 #include <ngx_http.h>
-#if (NGX_CONDITION)
-#include <ngx_http_condition_module.h>
+#if (NGX_EXPR)
+#include <ngx_http_expr_module.h>
 #endif
 #if (NGX_HTTP_PROXY_FILTER)
 #include <ngx_http_proxy_filter_module.h>
@@ -25,7 +25,7 @@ typedef struct {
 
 
 typedef struct {
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
     ngx_array_t               *enabled;
     ngx_array_t               *username;
     ngx_array_t               *password;
@@ -77,12 +77,12 @@ static ngx_command_t  ngx_http_proxy_auth_basic_commands[] = {
 
     { ngx_string("proxy_auth_basic"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
                         |NGX_HTTP_LOC_WHEN_CONF
 #endif
                         |NGX_CONF_FLAG,
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
       ngx_conf_set_conditional_flag_slot,
 #else
       ngx_conf_set_flag_slot,
@@ -100,13 +100,13 @@ static ngx_command_t  ngx_http_proxy_auth_basic_commands[] = {
 
     { ngx_string("proxy_auth_basic_username"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
                         |NGX_HTTP_LOC_WHEN_CONF
 #endif
                         |NGX_CONF_TAKE1,
-#if (NGX_CONDITION)
-      ngx_http_set_conditional_complex_value_slot,
+#if (NGX_EXPR)
+      ngx_http_set_expr_complex_value_slot,
 #else
       ngx_http_set_complex_value_slot,
 #endif
@@ -116,13 +116,13 @@ static ngx_command_t  ngx_http_proxy_auth_basic_commands[] = {
 
     { ngx_string("proxy_auth_basic_password"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
                         |NGX_HTTP_LOC_WHEN_CONF
 #endif
                         |NGX_CONF_TAKE1,
-#if (NGX_CONDITION)
-      ngx_http_set_conditional_complex_value_slot,
+#if (NGX_EXPR)
+      ngx_http_set_expr_complex_value_slot,
 #else
       ngx_http_set_complex_value_slot,
 #endif
@@ -278,8 +278,8 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
 
     conf = ngx_http_get_module_loc_conf(r, ngx_http_proxy_auth_basic_module);
 
-#if (NGX_CONDITION)
-    if (!ngx_http_get_conditional_flag_value(r, conf->enabled)) {
+#if (NGX_EXPR)
+    if (!ngx_http_get_expr_flag_value(r, conf->enabled)) {
 #else
     if (!conf->enabled) {
 #endif
@@ -298,9 +298,9 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
         break;
     }
 
-#if (NGX_CONDITION)
-    username_cv = ngx_http_get_conditional_ptr_value(r, conf->username);
-    password_cv = ngx_http_get_conditional_ptr_value(r, conf->password);
+#if (NGX_EXPR)
+    username_cv = ngx_http_get_expr_ptr_value(r, conf->username);
+    password_cv = ngx_http_get_expr_ptr_value(r, conf->password);
 #else
     username_cv = conf->username;
     password_cv = conf->password;
@@ -539,7 +539,7 @@ ngx_http_proxy_auth_basic_create_loc_conf(ngx_conf_t *cf)
         return NULL;
     }
 
-#if !(NGX_CONDITION)
+#if !(NGX_EXPR)
     conf->enabled = NGX_CONF_UNSET;
     conf->username = NGX_CONF_UNSET_PTR;
     conf->password = NGX_CONF_UNSET_PTR;
@@ -558,23 +558,20 @@ ngx_http_proxy_auth_basic_merge_loc_conf(ngx_conf_t *cf,
     ngx_http_proxy_auth_basic_loc_conf_t *prev = parent;
     ngx_http_proxy_auth_basic_loc_conf_t *conf = child;
 
-#if (NGX_CONDITION)
-    if (ngx_conf_merge_conditional_flag_value(cf, &conf->enabled,
-                                              prev->enabled, 0)
+#if (NGX_EXPR)
+    if (ngx_conf_merge_expr_flag_value(cf, &conf->enabled, prev->enabled, 0)
         != NGX_OK)
     {
         return NGX_CONF_ERROR;
     }
 
-    if (ngx_conf_merge_conditional_ptr_value(cf, &conf->username,
-                                             prev->username, NULL)
+    if (ngx_conf_merge_expr_ptr_value(cf, &conf->username, prev->username, NULL)
         != NGX_OK)
     {
         return NGX_CONF_ERROR;
     }
 
-    if (ngx_conf_merge_conditional_ptr_value(cf, &conf->password,
-                                             prev->password, NULL)
+    if (ngx_conf_merge_expr_ptr_value(cf, &conf->password, prev->password, NULL)
         != NGX_OK)
     {
         return NGX_CONF_ERROR;
