@@ -40,6 +40,8 @@ http {
 
 ## Installation
 
+
+This module must be built statically with `--add-module`.
 Configure nginx with this module:
 
 ```sh
