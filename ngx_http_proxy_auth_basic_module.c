@@ -13,6 +13,9 @@
 #if (NGX_HTTP_PROXY_FILTER)
 #include <ngx_http_proxy_filter_module.h>
 #endif
+#if (NGX_HTTP_GRPC_FILTER)
+#include <ngx_http_grpc_filter_module.h>
+#endif
 
 
 #if !(NGX_HTTP_PROXY_FILTER)
@@ -48,12 +51,21 @@ static ngx_int_t ngx_http_proxy_auth_basic_build_credentials(
     ngx_http_request_t *r, ngx_str_t *credentials);
 
 #if (NGX_HTTP_PROXY_FILTER)
-static ngx_int_t ngx_http_proxy_auth_basic_request_filter(
-    ngx_http_request_t *r, ngx_http_proxy_filter_ctx_t *ctx);
-static ngx_int_t ngx_http_proxy_auth_basic_set_header(
-    ngx_http_request_t *r, ngx_list_t *headers, const ngx_str_t *key,
-    ngx_uint_t hash, ngx_str_t *value);
-#else
+static ngx_int_t ngx_http_proxy_auth_basic_proxy_filter(ngx_http_request_t *r,
+    ngx_http_proxy_filter_ctx_t *ctx);
+#endif
+#if (NGX_HTTP_GRPC_FILTER)
+static ngx_int_t ngx_http_proxy_auth_basic_grpc_filter(ngx_http_request_t *r,
+    ngx_http_grpc_filter_ctx_t *ctx);
+#endif
+#if (NGX_HTTP_PROXY_FILTER || NGX_HTTP_GRPC_FILTER)
+static ngx_int_t ngx_http_proxy_auth_basic_filter(ngx_http_request_t *r,
+    ngx_list_t *headers);
+static ngx_int_t ngx_http_proxy_auth_basic_set_header(ngx_http_request_t *r,
+    ngx_list_t *headers, const ngx_str_t *key, ngx_uint_t hash,
+    ngx_str_t *value);
+#endif
+#if !(NGX_HTTP_PROXY_FILTER)
 static ngx_int_t ngx_http_proxy_auth_basic_add_variables(ngx_conf_t *cf);
 static ngx_int_t ngx_http_proxy_auth_basic_variable_credentials(
     ngx_http_request_t *r, ngx_http_variable_value_t *v, uintptr_t data);
@@ -61,13 +73,13 @@ static ngx_int_t ngx_http_proxy_auth_basic_handler(ngx_http_request_t *r);
 #endif
 
 
-#if (NGX_HTTP_PROXY_FILTER)
-static ngx_str_t  ngx_http_proxy_auth_basic_authorization =
+#if (NGX_HTTP_PROXY_FILTER || NGX_HTTP_GRPC_FILTER)
+static ngx_str_t ngx_http_proxy_auth_basic_authorization =
     ngx_string("Authorization");
 #endif
-static ngx_str_t  ngx_http_proxy_auth_basic_authorization_lc =
+static ngx_str_t ngx_http_proxy_auth_basic_authorization_lc =
     ngx_string("authorization");
-static ngx_str_t  ngx_http_proxy_auth_basic_prefix =
+static ngx_str_t ngx_http_proxy_auth_basic_prefix =
     ngx_string("Basic ");
 
 static ngx_uint_t  ngx_http_proxy_auth_basic_authorization_hash;
@@ -178,7 +190,7 @@ static ngx_http_variable_t  ngx_http_proxy_auth_basic_vars[] = {
       0,
       NGX_HTTP_VAR_NOCACHEABLE, 0 },
 
-    ngx_http_null_variable
+      ngx_http_null_variable
 };
 
 
@@ -377,13 +389,36 @@ ngx_http_proxy_auth_basic_build_credentials(ngx_http_request_t *r,
 #if (NGX_HTTP_PROXY_FILTER)
 
 static ngx_int_t
-ngx_http_proxy_auth_basic_request_filter(ngx_http_request_t *r,
+ngx_http_proxy_auth_basic_proxy_filter(ngx_http_request_t *r,
     ngx_http_proxy_filter_ctx_t *ctx)
+{
+    return ngx_http_proxy_auth_basic_filter(r, ctx->headers);
+}
+
+#endif
+
+
+#if (NGX_HTTP_GRPC_FILTER)
+
+static ngx_int_t
+ngx_http_proxy_auth_basic_grpc_filter(ngx_http_request_t *r,
+    ngx_http_grpc_filter_ctx_t *ctx)
+{
+    return ngx_http_proxy_auth_basic_filter(r, ctx->headers);
+}
+
+#endif
+
+
+#if (NGX_HTTP_PROXY_FILTER || NGX_HTTP_GRPC_FILTER)
+
+static ngx_int_t
+ngx_http_proxy_auth_basic_filter(ngx_http_request_t *r, ngx_list_t *headers)
 {
     ngx_int_t  rc;
     ngx_str_t  credentials;
 
-    if (ctx->headers == NULL) {
+    if (headers == NULL) {
         return NGX_DECLINED;
     }
 
@@ -397,7 +432,7 @@ ngx_http_proxy_auth_basic_request_filter(ngx_http_request_t *r,
         return rc;
     }
 
-    rc = ngx_http_proxy_auth_basic_set_header(r, ctx->headers,
+    rc = ngx_http_proxy_auth_basic_set_header(r, headers,
             &ngx_http_proxy_auth_basic_authorization,
             ngx_http_proxy_auth_basic_authorization_hash,
             &credentials);
@@ -489,7 +524,10 @@ ngx_http_proxy_auth_basic_set_header(ngx_http_request_t *r,
     return NGX_OK;
 }
 
-#else
+#endif
+
+
+#if !(NGX_HTTP_PROXY_FILTER)
 
 static ngx_int_t
 ngx_http_proxy_auth_basic_handler(ngx_http_request_t *r)
@@ -592,11 +630,15 @@ static ngx_int_t
 ngx_http_proxy_auth_basic_init(ngx_conf_t *cf)
 {
 #if (NGX_HTTP_PROXY_FILTER)
-    ngx_http_proxy_filter_pt          *h;
-    ngx_http_proxy_filter_main_conf_t *pmcf;
+    ngx_http_proxy_filter_pt           *ph;
+    ngx_http_proxy_filter_main_conf_t  *pmcf;
 #else
-    ngx_http_handler_pt               *h;
-    ngx_http_core_main_conf_t         *cmcf;
+    ngx_http_handler_pt                *h;
+    ngx_http_core_main_conf_t          *cmcf;
+#endif
+#if (NGX_HTTP_GRPC_FILTER)
+    ngx_http_grpc_filter_pt            *gh;
+    ngx_http_grpc_filter_main_conf_t   *gmcf;
 #endif
 
     ngx_http_proxy_auth_basic_authorization_hash =
@@ -609,12 +651,12 @@ ngx_http_proxy_auth_basic_init(ngx_conf_t *cf)
         return NGX_ERROR;
     }
 
-    h = ngx_array_push(&pmcf->phases[NGX_HTTP_PROXY_REQUEST_FILTER]);
-    if (h == NULL) {
+    ph = ngx_array_push(&pmcf->phases[NGX_HTTP_PROXY_REQUEST_FILTER]);
+    if (ph == NULL) {
         return NGX_ERROR;
     }
 
-    *h = ngx_http_proxy_auth_basic_request_filter;
+    *ph = ngx_http_proxy_auth_basic_proxy_filter;
 #else
     cmcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_core_module);
 
@@ -624,6 +666,20 @@ ngx_http_proxy_auth_basic_init(ngx_conf_t *cf)
     }
 
     *h = ngx_http_proxy_auth_basic_handler;
+#endif
+
+#if (NGX_HTTP_GRPC_FILTER)
+    gmcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_grpc_filter_module);
+    if (gmcf == NULL) {
+        return NGX_ERROR;
+    }
+
+    gh = ngx_array_push(&gmcf->phases[NGX_HTTP_GRPC_REQUEST_FILTER]);
+    if (gh == NULL) {
+        return NGX_ERROR;
+    }
+
+    *gh = ngx_http_proxy_auth_basic_grpc_filter;
 #endif
 
     return NGX_OK;

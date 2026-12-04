@@ -19,7 +19,7 @@ use Test::Nginx qw/ :DEFAULT http_content /;
 select STDERR; $| = 1;
 select STDOUT; $| = 1;
 
-my $t = Test::Nginx->new()->has(qw/http proxy rewrite ngx_expr_module
+my $t = Test::Nginx->new()->has(qw/http proxy rewrite
 	ngx_http_proxy_auth_basic_module/);
 
 plan(skip_all => 'variable fallback build required')
@@ -27,7 +27,8 @@ plan(skip_all => 'variable fallback build required')
 
 $t->plan(8);
 
-$t->write_file_expand('nginx.conf', <<'EOF');
+my $expr = $t->has_module('ngx_expr_module');
+my $config = <<'EOF';
 
 %%TEST_GLOBALS%%
 
@@ -93,6 +94,11 @@ http {
 
 EOF
 
+unless ($expr) {
+	$config =~ s/^        expr [^;]+;\n//mg;
+	$config =~ s/^            when \w+ \{\n.*?^            \}\n//msg;
+}
+$t->write_file_expand('nginx.conf', $config);
 $t->run();
 
 ###############################################################################
@@ -112,10 +118,13 @@ is(auth_body('/bypass?skip=1', 'Bearer client'), 'Bearer client',
 is(auth_body('/bypass?skip=0', 'Bearer client'), basic('user', 'pass'),
 	'false bypass predicate generates variable credentials');
 
-is(auth_body('/conditional?mode=special'), basic('selected', 'chosen'),
-	'matching condition generates selected variable credentials');
-is(auth_body('/conditional?mode=other', 'Bearer client'), 'Bearer client',
-	'condition miss uses disabled variable fallback');
+SKIP: {
+	skip 'requires ngx_expr_module', 2 unless $expr;
+	is(auth_body('/conditional?mode=special'), basic('selected', 'chosen'),
+		'matching condition generates selected variable credentials');
+	is(auth_body('/conditional?mode=other', 'Bearer client'), 'Bearer client',
+		'condition miss uses disabled variable fallback');
+}
 
 ###############################################################################
 

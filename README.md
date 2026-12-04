@@ -5,9 +5,7 @@
 `ngx_http_proxy_auth_basic_module` generates HTTP Basic authentication for
 proxied requests.
 
-When nginx is built with `NGX_HTTP_PROXY_FILTER`, the module writes the
-upstream `Authorization` header directly. Otherwise, it exposes
-`$proxy_auth_basic_credentials` for use with `proxy_set_header`.
+With the corresponding request filter built in, the module sets the upstream `Authorization` header for `proxy_pass` and `grpc_pass`. It does not modify the incoming request headers.
 
 ## Status
 
@@ -20,19 +18,17 @@ http {
     server {
         listen 80;
 
+        proxy_auth_basic on;
+        proxy_auth_basic_username service;
+        proxy_auth_basic_password example-password;
+        proxy_auth_basic_bypass $http_authorization;
+
         location / {
-            proxy_auth_basic on;
-            proxy_auth_basic_username $arg_user;
-            proxy_auth_basic_password $arg_password;
-
-            # Optional: skip generation when any predicate is non-empty
-            # and not equal to "0".
-            proxy_auth_basic_bypass $http_authorization;
-
-            # Use this line only when built without NGX_HTTP_PROXY_FILTER.
-            proxy_set_header Authorization $proxy_auth_basic_credentials;
-
             proxy_pass http://backend;
+        }
+
+        location /example.Service/ {
+            grpc_pass grpc://grpc_backend;
         }
     }
 }
@@ -48,10 +44,7 @@ Configure nginx with this module:
 ./configure --add-module=/path/to/ngx_http_proxy_auth_basic_module
 ```
 
-To let the module write upstream proxy headers directly, also build with
-`ngx_http_proxy_filter_module` before this module. In that build mode,
-`$proxy_auth_basic_credentials` is not registered and no `proxy_set_header`
-line is needed.
+For direct header injection, apply the nginx patch supplied by `ngx_http_proxy_filter_module` (HTTP proxy) or `ngx_http_grpc_filter_module` (gRPC), and add that filter before this module. The two filters can be built independently or together.
 
 ## Directives
 
@@ -111,20 +104,14 @@ Returns the full `Authorization` header value:
 Basic <base64(username:password)>
 ```
 
-Use it with:
-
-```nginx
-proxy_set_header Authorization $proxy_auth_basic_credentials;
-```
+For HTTP proxying without `ngx_http_proxy_filter_module`, use `proxy_set_header Authorization $proxy_auth_basic_credentials;`. If neither filter is built, `grpc_pass` can use `grpc_set_header Authorization $proxy_auth_basic_credentials;`.
 
 If no generated value is available, the variable falls back to the incoming
 request `Authorization` header when present.
 
 ## Behavior
 
-When `NGX_HTTP_PROXY_FILTER` is enabled, generated credentials overwrite
-existing upstream `Authorization` headers in the proxy request header list.
-Duplicate matching upstream headers are removed.
+For either request filter, generated credentials replace all existing upstream `Authorization` headers with one header.
 
 When `proxy_auth_basic_bypass` matches, the module leaves headers unchanged.
 

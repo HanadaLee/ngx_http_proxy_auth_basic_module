@@ -27,10 +27,19 @@ if [[ "${TEST_EXPR:-enabled}" == enabled ]]; then
     export TEST_NGINX_EXPR=1
 fi
 
-configure_args+=(--add-module="$module_root/.ci/ngx_http_proxy_filter_module")
-configure_args+=(--add-module="$module_root")
+case "${TEST_FILTERS:-both}" in
+    both) filters=(proxy grpc) ;;
+    proxy|grpc) filters=("$TEST_FILTERS") ;;
+    none) filters=() ;;
+    *) echo "Unknown TEST_FILTERS: $TEST_FILTERS" >&2; exit 1 ;;
+esac
 
-bash "$module_root/.ci/ngx_http_proxy_filter_module/util/apply-nginx-patches.sh" "$nginx_source"
+for filter in "${filters[@]}"; do
+    dir="$module_root/.ci/ngx_http_${filter}_filter_module"
+    bash "$dir/util/apply-nginx-patches.sh" "$nginx_source"
+    configure_args+=(--add-module="$dir")
+done
+configure_args+=(--add-module="$module_root")
 
 cd "$nginx_source"
 configure=./configure

@@ -21,6 +21,17 @@ concurrency:
 jobs:
   test:
     if: github.repository == 'HanadaLee/ngx_http_proxy_auth_basic_module'
+    strategy:
+      matrix:
+        include:
+          - filters: both
+            expr: enabled
+          - filters: grpc
+            expr: disabled
+          - filters: proxy
+            expr: disabled
+          - filters: none
+            expr: enabled
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -38,6 +49,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out ngx_expr_module
+        if: matrix.expr == 'enabled'
         uses: actions/checkout@v6
         with:
           repository: HanadaLee/ngx_expr_module
@@ -45,10 +57,19 @@ jobs:
           persist-credentials: false
 
       - name: Check out ngx_http_proxy_filter_module
+        if: matrix.filters == 'both' || matrix.filters == 'proxy'
         uses: actions/checkout@v6
         with:
           repository: HanadaLee/ngx_http_proxy_filter_module
           path: .ci/ngx_http_proxy_filter_module
+          persist-credentials: false
+
+      - name: Check out ngx_http_grpc_filter_module
+        if: matrix.filters == 'both' || matrix.filters == 'grpc'
+        uses: actions/checkout@v6
+        with:
+          repository: HanadaLee/ngx_http_grpc_filter_module
+          path: .ci/ngx_http_grpc_filter_module
           persist-credentials: false
 
       - name: Check out nginx-tests
@@ -71,14 +92,15 @@ jobs:
 
       - name: Build and test
         env:
-          TEST_EXPR: enabled
+          TEST_EXPR: ${{ matrix.expr }}
+          TEST_FILTERS: ${{ matrix.filters }}
         run: bash util/run-tests.sh
 
       - name: Upload failure logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-logs-enabled
+          name: test-logs-${{ matrix.filters }}
           path: |
             .ci/test-output/**/*.log
             .ci/test-output/run.log
